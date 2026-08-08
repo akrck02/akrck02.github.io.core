@@ -1,0 +1,45 @@
+# Two services from one image over a shared volume:
+#   api  — the read-only public HTTP API
+#   sync — the writer daemon (periodic GitHub sync + webhook listener)
+#
+# Ingest images with a one-off:  docker compose run --rm sync /app/cli ingest
+# Secrets come from a local .env (GITHUB_TOKEN, GITHUB_WEBHOOK_SECRET).
+
+services:
+  api:
+    build: .
+    image: akrck-core
+    command: ["/app/api"]
+    environment:
+      DB_PATH: /data/core.db
+      DERIVED_DIR: /data/derived
+      ADDR: ":8080"
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://akrck02.org}
+    volumes:
+      - core-data:/data
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  sync:
+    image: akrck-core
+    build: .
+    command: ["/app/cli", "daemon"]
+    environment:
+      DB_PATH: /data/core.db
+      DERIVED_DIR: /data/derived
+      IMAGES_DIR: /data/images
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_USER: ${GITHUB_USER:-akrck02}
+      SYNC_INTERVAL: ${SYNC_INTERVAL:-30m}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      WEBHOOK_ADDR: ":8081"
+    volumes:
+      - core-data:/data
+    # Expose the webhook only if you point a GitHub webhook at this host.
+    # ports:
+    #   - "8081:8081"
+    restart: unless-stopped
+
+volumes:
+  core-data:
