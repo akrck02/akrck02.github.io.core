@@ -22,6 +22,7 @@ func Router(cfg config.Config, db *sql.DB) http.Handler {
 	})
 	mux.Handle("GET /api/photos", &photosHandler{svc: photos})
 	mux.Handle("GET /api/photos/{id}/exif", &exifHandler{svc: photos})
+	mux.Handle("GET /api/projects/{id}/photos", &projectPhotosHandler{svc: photos})
 	mux.Handle("GET /img/{tier}/{name}", &imageHandler{derivedDir: cfg.DerivedDir, svc: photos})
 
 	return chain(mux,

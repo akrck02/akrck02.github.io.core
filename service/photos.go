@@ -55,6 +55,19 @@ func (s *Photos) OriginalPath(id string) (string, bool, error) {
 	return dal.OriginalPath(s.db, id)
 }
 
+// ProjectPhotos returns photos linked to a project/game by kind.
+func (s *Photos) ProjectPhotos(projectID, kind string) ([]model.Photo, error) {
+	rows, err := dal.ListProjectPhotos(s.db, projectID, kind)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.Photo, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toPhoto(r))
+	}
+	return out, nil
+}
+
 func toPhoto(r dal.PhotoRow) model.Photo {
 	return model.Photo{
 		ID:       r.ID,

@@ -145,6 +145,80 @@ func GetExif(q Querier, photoID string) (model.Exif, bool, error) {
 	return e, true, nil
 }
 
+// AlbumRow represents an album in the albums table.
+type AlbumRow struct {
+	ID           string
+	Name         string
+	Description  string
+	CoverPhotoID string
+}
+
+// UpsertAlbum creates or updates an album.
+func UpsertAlbum(exec Execer, id, name, description, coverPhotoID string) error {
+	_, err := exec.Exec(
+		`INSERT INTO albums (id, name, description, cover_photo_id)
+		 VALUES (?, ?, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET
+		   name=excluded.name, description=excluded.description, cover_photo_id=excluded.cover_photo_id`,
+		id, name, description, nullStr(coverPhotoID),
+	)
+	return err
+}
+
+// SetPhotoAlbum assigns a photo to an album.
+func SetPhotoAlbum(exec Execer, photoID, albumID string) error {
+	_, err := exec.Exec(`UPDATE photos SET album = ? WHERE id = ?`, albumID, photoID)
+	return err
+}
+
+// LinkProjectPhoto links a photo to a project (software or game).
+func LinkProjectPhoto(exec Execer, projectID, photoID, kind string, position int) error {
+	_, err := exec.Exec(
+		`INSERT INTO project_photos (project_id, photo_id, kind, position)
+		 VALUES (?, ?, ?, ?)
+		 ON CONFLICT(project_id, photo_id, kind) DO UPDATE SET position=excluded.position`,
+		projectID, photoID, kind, position,
+	)
+	return err
+}
+
+// UnlinkProjectPhoto removes a link between a photo and a project.
+func UnlinkProjectPhoto(exec Execer, projectID, photoID, kind string) error {
+	_, err := exec.Exec(`DELETE FROM project_photos WHERE project_id = ? AND photo_id = ? AND kind = ?`, projectID, photoID, kind)
+	return err
+}
+
+// ListProjectPhotos returns PhotoRows linked to a project for a specific kind.
+func ListProjectPhotos(q Querier, projectID, kind string) ([]PhotoRow, error) {
+	rows, err := q.Query(
+		`SELECT p.id, p.album, p.name, p.original_path, p.width, p.height, p.lqip, p.taken_at
+		 FROM photos p
+		 JOIN project_photos pp ON p.id = pp.photo_id
+		 WHERE pp.project_id = ? AND pp.kind = ?
+		 ORDER BY pp.position ASC, COALESCE(p.taken_at, p.created_at) DESC`,
+		projectID, kind,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []PhotoRow
+	for rows.Next() {
+		var (
+			p             PhotoRow
+			lqip, takenAt sql.NullString
+		)
+		if err := rows.Scan(&p.ID, &p.Album, &p.Name, &p.OriginalPath, &p.Width, &p.Height, &lqip, &takenAt); err != nil {
+			return nil, err
+		}
+		p.LQIP = lqip.String
+		p.TakenAt = takenAt.String
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 func nullIntVal(n int) any {
 	if n == 0 {
 		return nil

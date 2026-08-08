@@ -57,3 +57,22 @@ func (h *exifHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(ex)
 }
+
+type projectPhotosHandler struct {
+	svc *service.Photos
+}
+
+// ServeHTTP returns photos linked to a project/game: GET /api/projects/{id}/photos?kind=screenshot
+func (h *projectPhotosHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	projectID := r.PathValue("id")
+	kind := r.URL.Query().Get("kind")
+	if kind == "" {
+		kind = "screenshot"
+	}
+	photos, err := h.svc.ProjectPhotos(projectID, kind)
+	if err != nil {
+		http.Error(w, "failed to load project photos", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"project_id": projectID, "kind": kind, "photos": photos})
+}

@@ -29,6 +29,7 @@ import (
 
 	"github.com/akrck02/akrck02.github.io.core/config"
 	"github.com/akrck02/akrck02.github.io.core/database"
+	"github.com/akrck02/akrck02.github.io.core/database/dal"
 	"github.com/akrck02/akrck02.github.io.core/migrations"
 	"github.com/akrck02/akrck02.github.io.core/sdk/logger"
 	"github.com/akrck02/akrck02.github.io.core/service"
@@ -84,6 +85,70 @@ func main() {
 				return err
 			}
 			logger.Log(fmt.Sprintf("ingest: added=%d skipped=%d failed=%d", res.Added, res.Skipped, res.Failed))
+			return nil
+		})
+
+	case "album-create":
+		if len(args) < 2 {
+			logger.Error("usage: cli album-create <id> <name> [description] [coverPhotoID]")
+			os.Exit(2)
+		}
+		desc := ""
+		if len(args) > 2 {
+			desc = args[2]
+		}
+		cover := ""
+		if len(args) > 3 {
+			cover = args[3]
+		}
+		err = withDB(cfg, func(db *sql.DB) error {
+			if err := dal.UpsertAlbum(db, args[0], args[1], desc, cover); err != nil {
+				return err
+			}
+			logger.Success(fmt.Sprintf("album created/updated: %s (%s)", args[1], args[0]))
+			return nil
+		})
+
+	case "album-assign":
+		if len(args) < 2 {
+			logger.Error("usage: cli album-assign <photoID> <albumID>")
+			os.Exit(2)
+		}
+		err = withDB(cfg, func(db *sql.DB) error {
+			if err := dal.SetPhotoAlbum(db, args[0], args[1]); err != nil {
+				return err
+			}
+			logger.Success(fmt.Sprintf("photo %s assigned to album %s", args[0], args[1]))
+			return nil
+		})
+
+	case "link-photo":
+		if len(args) < 3 {
+			logger.Error("usage: cli link-photo <projectID> <photoID> <kind: screenshot|banner|icon|gallery> [position]")
+			os.Exit(2)
+		}
+		pos := 0
+		if len(args) > 3 {
+			_, _ = fmt.Sscanf(args[3], "%d", &pos)
+		}
+		err = withDB(cfg, func(db *sql.DB) error {
+			if err := dal.LinkProjectPhoto(db, args[0], args[1], args[2], pos); err != nil {
+				return err
+			}
+			logger.Success(fmt.Sprintf("photo %s linked to project %s as %s (pos: %d)", args[1], args[0], args[2], pos))
+			return nil
+		})
+
+	case "unlink-photo":
+		if len(args) < 3 {
+			logger.Error("usage: cli unlink-photo <projectID> <photoID> <kind>")
+			os.Exit(2)
+		}
+		err = withDB(cfg, func(db *sql.DB) error {
+			if err := dal.UnlinkProjectPhoto(db, args[0], args[1], args[2]); err != nil {
+				return err
+			}
+			logger.Success(fmt.Sprintf("photo %s unlinked from project %s (%s)", args[1], args[0], args[2]))
 			return nil
 		})
 
@@ -189,11 +254,15 @@ func usage() {
 	fmt.Fprint(os.Stderr, `akrck02 core cli — admin/writer for the backend store
 
 usage:
-  cli migrate          apply schema migrations
-  cli seed [path]      seed projects from a projects.json (arg or PROJECTS_SEED)
-  cli sync             sync live repo data from GitHub (once)
-  cli ingest           process images from IMAGES_DIR into derivatives + EXIF
-  cli daemon           run periodic sync + webhook listener until stopped
+  cli migrate                                                apply schema migrations
+  cli seed [path]                                            seed projects from a projects.json (arg or PROJECTS_SEED)
+  cli sync                                                   sync live repo data from GitHub (once)
+  cli ingest                                                 process images from IMAGES_DIR into derivatives + EXIF
+  cli album-create <id> <name> [description] [coverPhotoID]  create or update an album
+  cli album-assign <photoID> <albumID>                       assign photo to an album
+  cli link-photo <projectID> <photoID> <kind> [position]     link photo to project/game (kind: screenshot|banner|icon|gallery)
+  cli unlink-photo <projectID> <photoID> <kind>              unlink photo from project/game
+  cli daemon                                                 run periodic sync + webhook listener until stopped
 
 env:
   DB_PATH                SQLite file (default core.db)
