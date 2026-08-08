@@ -1,0 +1,16 @@
+# binaries
+/bin/
+/core
+/akrck-api
+*.exe
+
+# sqlite
+*.db
+*.db-shm
+*.db-wal
+
+# local env / images
+.env
+/images/
+
+.DS_Store

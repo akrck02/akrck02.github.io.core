@@ -1,0 +1,17 @@
+# build artifacts & local state — never send to the build context
+bin/
+derived/
+images/
+*.db
+*.db-shm
+*.db-wal
+.env
+
+# vcs / editor
+.git/
+.gitignore
+.DS_Store
+
+# docs aren't needed to build
+docs/
+*.md
